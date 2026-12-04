@@ -91,7 +91,8 @@ def parse_config(line):
                 "security": get("security") or "none", "sni": get("sni") or parsed.hostname,
                 "host": get("host") or "", "path": unquote(get("path")) or "/", "alpn": get("alpn") or "",
                 "fp": get("fp") or "", "pbk": get("pbk") or "", "sid": get("sid") or "",
-                "spx": get("spx") or "/", "flow": get("flow") or "", "original": line,
+                "spx": get("spx") or "/", "flow": get("flow") or "", "mode": get("mode") or "auto", # زدنا mode هنا
+                "original": line,
             }
     except Exception:
         return None
@@ -116,6 +117,12 @@ def make_xray_config(config, local_port):
         stream_settings["wsSettings"] = {"path": config.get("path", "/"), "host": config.get("host") or config.get("sni")}
     elif net == "grpc":
         stream_settings["grpcSettings"] = {"serviceName": config.get("path")}
+    elif net == "xhttp": # 🛠️ زدنا دعم XHTTP هنا
+        stream_settings["xhttpSettings"] = {
+            "path": config.get("path", "/"),
+            "host": config.get("host") or config.get("sni"),
+            "mode": config.get("mode", "auto")
+        }
 
     if config["protocol"] == "vless":
         user = {"id": config["uuid"], "encryption": "none"}
@@ -213,7 +220,6 @@ def main():
                 except Exception as e: 
                     pass
                 
-                # 🛑 Sleep ديال ثانية كل 8 كونفيغات مكتملة لتفادي الضغط
                 if completed % 8 == 0:
                     time.sleep(1)
 
