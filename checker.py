@@ -17,7 +17,7 @@ SOURCE_URLS = [
 XRAY = "./xray/xray"
 
 TEST_URLS = [
-    "https://www.youtube.com/generate_204",
+    "https://cp.cloudflare.com/generate_204",
     "http://www.google.com/generate_204",
 ]
 
