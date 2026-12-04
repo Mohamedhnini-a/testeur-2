@@ -22,7 +22,7 @@ TEST_URLS = [
 ]
 
 TIMEOUT = 6
-MAX_WORKERS = 40
+MAX_WORKERS = 15  # نقصناها باش السيرفر ما يطيحش
 BASE_PORT = 20000
 MAX_LATENCY_MS = 5000
 
@@ -35,7 +35,7 @@ def get_session():
     return _tls.s
 
 def test_once(proxies):
-    last_error = None
+    last_error = "unknown_error"
     session = get_session()
     for url in TEST_URLS:
         try:
@@ -74,24 +74,57 @@ def parse_config(line):
             b64_str = line[8:].split("#")[0].strip()
             b64_str += "=" * ((4 - len(b64_str) % 4) % 4)
             config = json.loads(base64.b64decode(b64_str).decode('utf-8'))
+            server = config.get("add")
+            if not server or not config.get("id"):
+                return None
+                
+            extra_raw = config.get("extra", "")
+            extra = {}
+            if extra_raw:
+                try:
+                    if isinstance(extra_raw, str):
+                        extra = json.loads(extra_raw)
+                    else:
+                        extra = extra_raw
+                except:
+                    pass
+
             return {
-                "protocol": "vmess", "server": config.get("add"), "port": int(config.get("port", 443)),
+                "protocol": "vmess", "server": server, "port": int(config.get("port", 443)),
                 "id": config.get("id"), "aid": int(config.get("aid", 0)), "scy": config.get("scy", "auto"),
                 "net": config.get("net", "tcp"), "tls": config.get("tls", ""), "host": config.get("host", ""),
                 "sni": config.get("sni", ""), "path": config.get("path", "/"), "original": line,
+                "extra": extra
             }
 
         if line.startswith("vless://") or line.startswith("trojan://"):
             parsed = urlparse(line)
+            server = parsed.hostname
+            if not server or not parsed.username:
+                return None
             params = parse_qs(parsed.query, keep_blank_values=True)
             get = lambda name: params.get(name, [""])[0]
+            
+            # 🛠️ قراءة التشفير الجديد
+            encryption = get("encryption") or "none"
+            
+            # 🛠️ قراءة الإعدادات المعقدة (extra)
+            extra_raw = get("extra")
+            extra = {}
+            if extra_raw:
+                try:
+                    extra = json.loads(extra_raw) # parse_qs already unquotes it
+                except:
+                    pass
+
             return {
-                "protocol": parsed.scheme.lower(), "server": parsed.hostname, "port": parsed.port or 443,
+                "protocol": parsed.scheme.lower(), "server": server, "port": parsed.port or 443,
                 "uuid": parsed.username, "password": parsed.username, "net": get("type") or "tcp",
-                "security": get("security") or "none", "sni": get("sni") or parsed.hostname,
+                "security": get("security") or "none", "sni": get("sni") or server,
                 "host": get("host") or "", "path": unquote(get("path")) or "/", "alpn": get("alpn") or "",
                 "fp": get("fp") or "", "pbk": get("pbk") or "", "sid": get("sid") or "",
-                "spx": get("spx") or "/", "flow": get("flow") or "", "mode": get("mode") or "auto", # زدنا mode هنا
+                "spx": get("spx") or "/", "flow": get("flow") or "", "mode": get("mode") or "auto",
+                "encryption": encryption, "extra": extra, # 👈 زدناهم هنا
                 "original": line,
             }
     except Exception:
@@ -117,15 +150,19 @@ def make_xray_config(config, local_port):
         stream_settings["wsSettings"] = {"path": config.get("path", "/"), "host": config.get("host") or config.get("sni")}
     elif net == "grpc":
         stream_settings["grpcSettings"] = {"serviceName": config.get("path")}
-    elif net == "xhttp": # 🛠️ زدنا دعم XHTTP هنا
+    elif net == "xhttp":
         stream_settings["xhttpSettings"] = {
             "path": config.get("path", "/"),
             "host": config.get("host") or config.get("sni"),
             "mode": config.get("mode", "auto")
         }
+        # 🛠️ إضافة الـ extra إذا كان كاين
+        if config.get("extra"):
+            stream_settings["xhttpSettings"]["extra"] = config["extra"]
 
     if config["protocol"] == "vless":
-        user = {"id": config["uuid"], "encryption": "none"}
+        # 🛠️ احترام التشفير الموجود فـ الرابط (mlkem...)
+        user = {"id": config["uuid"], "encryption": config.get("encryption", "none")}
         if config.get("flow"): user["flow"] = config["flow"]
         outbound = {"protocol": "vless", "settings": {"vnext": [{"address": config["server"], "port": config["port"], "users": [user]}]}, "streamSettings": stream_settings}
     elif config["protocol"] == "trojan":
@@ -142,7 +179,7 @@ def test_config(index, config):
     
     try:
         xray_config = make_xray_config(config, local_port)
-        if not xray_config: return {"ok": False, "reason": "make_failed"}
+        if not xray_config: return {"ok": False, "reason": "make_failed", "server": config.get("server")}
 
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
             json.dump(xray_config, f)
@@ -162,17 +199,17 @@ def test_config(index, config):
             except OSError: time.sleep(0.1)
 
         if not started: 
-            return {"ok": False, "reason": "xray_died"}
+            return {"ok": False, "reason": "xray_died", "server": config.get("server")}
 
         proxies = {"http": f"http://127.0.0.1:{local_port}", "https": f"http://127.0.0.1:{local_port}"}
         latency, err = test_once(proxies)
         
         if latency is not None and latency <= MAX_LATENCY_MS:
             return {"ok": True, "latency": latency, "line": config["original"], "server": config["server"]}
-        return {"ok": False, "reason": err, "server": config["server"]}
+        return {"ok": False, "reason": err, "server": config.get("server")}
 
     except Exception as e:
-        return {"ok": False, "reason": str(type(e).__name__), "server": config["server"]}
+        return {"ok": False, "reason": str(type(e).__name__), "server": config.get("server")}
     finally:
         if process:
             try: process.terminate(); process.wait(timeout=0.5)
@@ -189,7 +226,7 @@ def main():
     lines = download_configs()
     configs = [c for c in (parse_config(l) for l in lines) if c]
     total = len(configs)
-    print(f"\n✅ Total configs to test: {total}\n", flush=True)
+    print(f"\n✅ Total valid configs to test: {total}\n", flush=True)
 
     if not configs: return
 
