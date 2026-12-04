@@ -35,7 +35,8 @@ jobs:
 
       - name: Download Xray
         run: |
-          XRAY_VERSION="v1.8.24"
+          # 👇 هنا بدلنا النسخة لـ v24.11.30 باش تدعم XHTTP والـ mlkem
+          XRAY_VERSION="v24.11.30" 
           wget -q "https://github.com/XTLS/Xray-core/releases/download/${XRAY_VERSION}/Xray-linux-64.zip" -O xray.zip
           unzip -q xray.zip -d xray
           chmod +x xray/xray
