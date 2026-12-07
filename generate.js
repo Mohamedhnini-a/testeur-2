@@ -1,5 +1,6 @@
 const fs = require('fs');
 
+// هنا خلي الروابط لي زدتي نتا (1000 سطر لي عندك)
 const SOURCE_URLS = [
     "https://github.com/whoahaow/rjsxrd/raw/refs/heads/main/githubmirror/bypass/bypass-all.txt",
     "https://github.com/0xRadikal/Free-v2ray-Configs/raw/refs/heads/main/all/configs.txt",
@@ -1024,14 +1025,17 @@ async function generate() {
     for (const url of SOURCE_URLS) {
         try {
             const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const text = await res.text();
-            allLines = allLines.concat(text.split('\n').map(l => l.trim()).filter(l => l));
+            const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+            allLines = allLines.concat(lines);
+            console.log(`✅ Fetched ${lines.length} lines from: ${url.split('/').pop()}`);
         } catch (e) {
-            console.error(`Failed to fetch ${url}:`, e.message);
+            console.error(`❌ Failed to fetch ${url}:`, e.message);
         }
     }
 
-    console.log(`Total configs downloaded: ${allLines.length}`);
+    console.log(`\nTotal raw configs downloaded: ${allLines.length}`);
     const validConfigs = new Set();
 
     for (let line of allLines) {
@@ -1040,13 +1044,13 @@ async function generate() {
                 const url = new URL(line);
                 const params = url.searchParams;
 
-                // 1. الفلترة: غير XHTTP, TLS, و Port 443
+                // الفلترة: غير XHTTP, TLS, و Port 443
                 if (params.get('type') !== 'xhttp') continue;
                 if (params.get('security') !== 'tls') continue;
                 const port = url.port || '443';
                 if (port !== '443') continue;
 
-                // 2. التعديلات: حيد extra، فرض packet-up، وبدل IP
+                // التعديلات
                 params.delete('extra');
                 params.set('mode', 'packet-up');
                 url.hostname = NEW_IP;
@@ -1054,7 +1058,6 @@ async function generate() {
                 validConfigs.add(url.toString());
 
             } else if (line.startsWith('vmess://')) {
-                // دعم VMess إذا كان XHTTP
                 const b64 = line.slice(8);
                 const decoded = Buffer.from(b64, 'base64').toString('utf-8');
                 const config = JSON.parse(decoded);
@@ -1066,7 +1069,6 @@ async function generate() {
                 delete config.extra;
                 config.add = NEW_IP;
                 
-                // إرجاع التشفير لـ base64
                 const newB64 = Buffer.from(JSON.stringify(config)).toString('base64');
                 validConfigs.add('vmess://' + newB64);
             }
@@ -1076,8 +1078,9 @@ async function generate() {
     }
 
     const finalList = Array.from(validConfigs);
-    console.log(`Filtered valid XHTTP TLS 443 configs: ${finalList.length}`);
+    console.log(`\n✅ Filtered valid XHTTP TLS 443 configs: ${finalList.length}`);
 
+    // ديما غادي يصنع الملف حتى إلا كان خاوي
     fs.writeFileSync('sub.txt', finalList.join('\n'), 'utf-8');
     console.log("Saved to sub.txt");
 }
