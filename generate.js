@@ -9,7 +9,7 @@ const SOURCE_URLS = [
     "https://github.com/lanzm/MetaFetch/raw/refs/heads/master/list.txt",
     "https://github.com/10Dream/sub-mod/raw/refs/heads/main/sub/split/ws.txt",
     "https://github.com/mehrab-shafae/V2rayCollects/raw/refs/heads/master/sub/sub_merge.txt",
-    
+    "https://github.com/Mohamedhnini-a/testeur-2/raw/refs/heads/main/working_configs.txt",
     "https://github.com/Mohamedhnini-a/testeur/raw/refs/heads/main/working_configs.txt",
     "https://github.com/Z-ikko/ZikkO-Vpn-configs/raw/refs/heads/main/sub/all.txt",
     "https://github.com/morpheusadam/v2ray-config/raw/refs/heads/main/subs/bundles/vmess.txt",
