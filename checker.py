@@ -77,6 +77,11 @@ def parse_config(line):
             server = config.get("add")
             if not server or not config.get("id"):
                 return None
+            
+            # 🛠️ فلترة XHTTP فقط
+            net = config.get("net", "tcp").lower()
+            if net != "xhttp":
+                return None
                 
             extra_raw = config.get("extra", "")
             extra = {}
@@ -92,7 +97,7 @@ def parse_config(line):
             return {
                 "protocol": "vmess", "server": server, "port": int(config.get("port", 443)),
                 "id": config.get("id"), "aid": int(config.get("aid", 0)), "scy": config.get("scy", "auto"),
-                "net": config.get("net", "tcp"), "tls": config.get("tls", ""), "host": config.get("host", ""),
+                "net": net, "tls": config.get("tls", ""), "host": config.get("host", ""),
                 "sni": config.get("sni", ""), "path": config.get("path", "/"), "original": line,
                 "extra": extra
             }
@@ -104,6 +109,11 @@ def parse_config(line):
                 return None
             params = parse_qs(parsed.query, keep_blank_values=True)
             get = lambda name: params.get(name, [""])[0]
+            
+            # 🛠️ فلترة XHTTP فقط
+            net = (get("type") or "tcp").lower()
+            if net != "xhttp":
+                return None
             
             # 🛠️ قراءة التشفير الجديد
             encryption = get("encryption") or "none"
@@ -119,7 +129,7 @@ def parse_config(line):
 
             return {
                 "protocol": parsed.scheme.lower(), "server": server, "port": parsed.port or 443,
-                "uuid": parsed.username, "password": parsed.username, "net": get("type") or "tcp",
+                "uuid": parsed.username, "password": parsed.username, "net": net,
                 "security": get("security") or "none", "sni": get("sni") or server,
                 "host": get("host") or "", "path": unquote(get("path")) or "/", "alpn": get("alpn") or "",
                 "fp": get("fp") or "", "pbk": get("pbk") or "", "sid": get("sid") or "",
@@ -226,7 +236,7 @@ def main():
     lines = download_configs()
     configs = [c for c in (parse_config(l) for l in lines) if c]
     total = len(configs)
-    print(f"\n✅ Total valid configs to test: {total}\n", flush=True)
+    print(f"\n✅ Total valid XHTTP configs to test: {total}\n", flush=True)
 
     if not configs: return
 
