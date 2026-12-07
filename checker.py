@@ -60,18 +60,13 @@ def parse_config(line):
             config = json.loads(base64.b64decode(b64_str).decode('utf-8'))
             server = config.get("add")
             if not server or not config.get("id"): return None
-            
-            # تأكيد غير XHTTP
             net = config.get("net", "tcp").lower()
             if net != "xhttp": return None
-                
             extra_raw = config.get("extra", "")
             extra = {}
             if extra_raw:
-                try:
-                    extra = json.loads(extra_raw) if isinstance(extra_raw, str) else extra_raw
+                try: extra = json.loads(extra_raw) if isinstance(extra_raw, str) else extra_raw
                 except: pass
-
             return {
                 "protocol": "vmess", "server": server, "port": int(config.get("port", 443)),
                 "id": config.get("id"), "aid": int(config.get("aid", 0)), "scy": config.get("scy", "auto"),
@@ -85,18 +80,14 @@ def parse_config(line):
             if not server or not parsed.username: return None
             params = parse_qs(parsed.query, keep_blank_values=True)
             get = lambda name: params.get(name, [""])[0]
-            
-            # تأكيد غير XHTTP
             net = (get("type") or "tcp").lower()
             if net != "xhttp": return None
-            
             encryption = get("encryption") or "none"
             extra_raw = get("extra")
             extra = {}
             if extra_raw:
                 try: extra = json.loads(extra_raw)
                 except: pass
-
             return {
                 "protocol": parsed.scheme.lower(), "server": server, "port": parsed.port or 443,
                 "uuid": parsed.username, "password": parsed.username, "net": net,
@@ -117,7 +108,6 @@ def make_xray_config(config, local_port):
         stream_settings["tlsSettings"] = {"serverName": config.get("sni") or config.get("server"), "allowInsecure": False}
         if config.get("alpn"): stream_settings["tlsSettings"]["alpn"] = config["alpn"].split(",")
         if config.get("fp"): stream_settings["tlsSettings"]["fingerprint"] = config["fp"]
-            
     elif stream_settings["security"] == "reality":
         stream_settings["realitySettings"] = {
             "serverName": config.get("sni") or config.get("server"), "fingerprint": config.get("fp") or "chrome",
@@ -195,7 +185,7 @@ def test_config(index, config):
                 except: pass
 
 def main():
-    # 1. قراءة الملفات الفاشلة السابقة
+    # 1. قراءة الفاشلين
     failed_set = set()
     if os.path.exists("failed_configs.txt"):
         with open("failed_configs.txt", "r", encoding="utf-8") as f:
@@ -204,24 +194,29 @@ def main():
 
     # 2. قراءة sub.txt
     if not os.path.exists("sub.txt"):
-        print("sub.txt not found! Run generate.js first.")
+        print("❌ sub.txt not found! Creating empty files.")
+        open("sub.txt", "w").close()
+        open("working_configs.txt", "w").close()
+        open("failed_configs.txt", "w").close()
         return
         
     with open("sub.txt", "r", encoding="utf-8") as f:
         lines = [line.strip() for line in f if line.strip()]
 
-    # 3. الفلترة (تجاهل لي فشلو من قبل)
     configs = []
     for l in lines:
-        if l in failed_set:
-            continue # كيتجاهلهم
+        if l in failed_set: continue # تجاهل لي فشلو
         c = parse_config(l)
         if c: configs.append(c)
 
     total = len(configs)
     print(f"\n✅ Total new XHTTP configs to test: {total}\n", flush=True)
 
-    if not configs: return
+    # يلا ماكانش شي حاجة نجربو، نصنعو الملفات ونخرجو
+    if not configs:
+        open("working_configs.txt", "w").close()
+        open("failed_configs.txt", "a").close()
+        return
 
     tasks = list(enumerate(configs, start=1))
     results = []
@@ -241,7 +236,7 @@ def main():
                 completed += 1
                 try:
                     res = future.result()
-                    results.append(res) # زدناه هنا باش نحفظو الفشل والنجاح
+                    results.append(res)
                     if res.get("ok"):
                         working_count += 1
                         print(f"[ONLINE] {res['latency']}ms | {res['server']}", flush=True)
@@ -255,17 +250,14 @@ def main():
                 try: pending.add(executor.submit(test_config, *next(iterator)))
                 except StopIteration: pass
 
-    # 4. فصل النتائج
     working_results = [r for r in results if r.get("ok")]
     newly_failed = [r for r in results if not r.get("ok")]
 
-    # 5. حفظ الناجحين
     working_results.sort(key=lambda x: x["latency"])
     with open("working_configs.txt", "w", encoding="utf-8") as f:
         for r in working_results:
             f.write(r["line"] + "\n")
 
-    # 6. إضافة الفاشلين الجدد لـ failed_configs.txt
     if newly_failed:
         with open("failed_configs.txt", "a", encoding="utf-8") as f:
             for r in newly_failed:
