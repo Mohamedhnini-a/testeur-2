@@ -1052,6 +1052,9 @@ async function generate() {
 
                 // التعديلات
                 params.delete('extra');
+                params.delete('allowInsecure'); // 👈 هنا كيحيد allowInsecure
+                params.delete('insecure');      // 👈 وهنا كيحيد insecure
+                
                 params.set('mode', 'packet-up');
                 url.hostname = NEW_IP;
 
@@ -1067,6 +1070,8 @@ async function generate() {
                 if (String(config.port) !== '443') continue;
 
                 delete config.extra;
+                delete config.allowInsecure; // 👈 هنا كيحيد allowInsecure فـ vmess
+                delete config.insecure;      // 👈 وهنا كيحيد insecure فـ vmess
                 config.add = NEW_IP;
                 
                 const newB64 = Buffer.from(JSON.stringify(config)).toString('base64');
